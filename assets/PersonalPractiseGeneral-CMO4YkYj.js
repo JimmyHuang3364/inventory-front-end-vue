@@ -1,0 +1,1 @@
+import{P as e}from"./PractiseSwiper-BTvEAX3u.js";import{d as r,c as o,g as t,o as a}from"./index-BkG86sx0.js";import"./swiper-vue-C3zq43Ir.js";import"./common-BL2qdO5q.js";const _=r({__name:"PersonalPractiseGeneral",setup(n){return(s,c)=>(a(),o("div",null,[t(e,{darkMode:!0})]))}});export{_ as default};

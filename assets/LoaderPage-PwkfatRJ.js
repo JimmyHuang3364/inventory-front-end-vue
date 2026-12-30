@@ -1,0 +1,1 @@
+import{_ as s,c as a,e as t,o as n}from"./index-BkG86sx0.js";const o={},r={class:"loader-center m-0 p-0 text-white d-flex justify-content-center align-items-center"};function c(d,e,l,i,p,_){return n(),a("div",r,e[0]||(e[0]=[t("div",{class:"loader-ring"},null,-1),t("span",null,"loading...",-1)]))}const u=s(o,[["render",c],["__scopeId","data-v-d8a1433b"]]);export{u as default};
