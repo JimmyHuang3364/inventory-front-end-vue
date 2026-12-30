@@ -20,6 +20,10 @@
   --ms-out: #9bccb1;          /* 出庫數量 */
   --ms-danger-bar: #de7d68;   /* 庫存不足的橫條，比文字更飽和 */
   --ms-danger-bg: #5f3a38;    /* 庫存不足的底色 */
+  --ms-action: #e6e9ec;       /* 主要按鈕：淺色實心，紅色留給庫存不足 */
+  --ms-action-dark: #cbd2d9;  /* 主要按鈕的滑過狀態 */
+  --ms-action-ink: #26303b;   /* 主要按鈕的文字 */
+  --ms-bar: #566677;          /* 庫存充足的橫條 */
   --ms-shelf: #66778a;        /* 貨架層板 */
   --ms-mark: #b7c0ca;         /* 安全庫存線 */
 

@@ -367,6 +367,14 @@ export default {
         formData.append('partNumberId', JSON.stringify(outsourcingData.partNumberId))
         formData.append('quantity', JSON.stringify(outsourcingData.quantity))
         formData.append('isSub', JSON.stringify(outsourcingData.isSub))
+        // 後端會先加庫存、才檢查這筆外包還在不在，所以送出前先確認，避免重複加庫存
+        const latest = await warehouseAPI.Outsourcinglist.get()
+        if (latest.data.status !== 'success') { throw new Error('連線失敗，還沒有存檔，請再試一次。') }
+        if (!latest.data.outsourcinglists.some(item => item.id === outsourcinglistId)) {
+          this.outsourcinglists = this.outsourcinglists.filter(item => item.id !== outsourcinglistId)
+          ToastBottom.fire({ icon: 'warning', title: '這筆外包已經回廠或刪除，沒有重複加庫存。請重新整理看最新庫存。' })
+          return
+        }
         const { data, status, statusText } = await warehouseAPI.Outsourcinglist.done(outsourcinglistId, formData)
         if (statusText !== "OK" && status !== 200) { throw new Error() }
         if (data.status !== 'success') { throw new Error(data.message) }

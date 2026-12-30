@@ -51,8 +51,7 @@ const groups: { title: string, items: NavItem[] }[] = [
   {
     title: '外包',
     items: [
-      { label: '外包清單', path: '/warehouse/outsourcing/list' },
-      { label: '新增外包', path: '/warehouse/outsourcing/new' },
+      { label: '外包清單', path: '/warehouse/outsourcing/list', alsoMatch: '/warehouse/outsourcing/new' },
       { label: '協力廠商', path: '/manager/partner_factories', maxLevel: 2 },
       { label: '製程項目', path: '/manager/production_process_items', maxLevel: 2 },
     ]

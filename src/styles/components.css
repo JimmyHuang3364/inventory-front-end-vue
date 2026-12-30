@@ -24,15 +24,15 @@
 }
 
 .ms-button--primary {
-  border-color: var(--ms-primary);
-  background: var(--ms-primary);
-  color: #fff;
+  border-color: var(--ms-action);
+  background: var(--ms-action);
+  color: var(--ms-action-ink);
 }
 
 .ms-button--primary:hover {
-  border-color: var(--ms-primary-dark);
-  background: var(--ms-primary-dark);
-  color: #fff;
+  border-color: var(--ms-action-dark);
+  background: var(--ms-action-dark);
+  color: var(--ms-action-ink);
 }
 
 .ms-button--small {
@@ -98,7 +98,7 @@
 }
 
 .ms-tab[aria-selected='true'] {
-  border-bottom-color: var(--ms-primary);
+  border-bottom-color: var(--ms-ink);
   color: var(--ms-ink);
 }
 
