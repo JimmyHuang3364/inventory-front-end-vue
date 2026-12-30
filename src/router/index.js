@@ -25,6 +25,11 @@ const routes = [
   // },
   // outsourcing
   {
+    path: '/warehouse/outsourcing/list',
+    name: 'warehouse-outsourcing-list',
+    component: () => import('../views/OutsourcingListView.vue')
+  },
+  {
     path: '/warehouse/outsourcing/new',
     name: 'warehouse-outsourcing-new',
     component: () => import('../views/OutsourcingView.vue')

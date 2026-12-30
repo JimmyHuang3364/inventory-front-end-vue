@@ -1,0 +1,41 @@
+/* 全站共用的顏色與字體。之後改其他頁面時，請用這裡的變數，不要直接寫色碼。 */
+:root {
+  --ms-surface: #2f3a47;      /* 深灰藍：頁面底色 */
+  --ms-panel: #3b4857;        /* 較淺的灰藍：大面積色塊 */
+  --ms-field: #26303b;        /* 更深的灰藍：輸入框底色 */
+  --ms-line: #8c99a7;         /* 輸入框外框 */
+  --ms-ink: #e6e9ec;          /* 主要文字 */
+  --ms-ink-soft: #b7c0ca;     /* 次要文字 */
+
+  --ms-primary: #bb4f3b;      /* 磚紅：主色、主要按鈕 */
+  --ms-primary-dark: #a04330; /* 主色的滑過、按下狀態 */
+  --ms-focus: #f2c66f;        /* 鍵盤選取框 */
+  --ms-danger: #f3a896;       /* 錯誤 */
+
+  /* 表格與狀態 */
+  --ms-nav: #263039;          /* 左側選單底色 */
+  --ms-hover: #364251;        /* 滑鼠移到表格列上 */
+  --ms-divider: #4c5a6a;      /* 表格分隔線 */
+  --ms-in: #e3c07d;           /* 入庫數量 */
+  --ms-out: #9bccb1;          /* 出庫數量 */
+  --ms-danger-bar: #de7d68;   /* 庫存不足的橫條，比文字更飽和 */
+  --ms-danger-bg: #5f3a38;    /* 庫存不足的底色 */
+  --ms-shelf: #66778a;        /* 貨架層板 */
+  --ms-mark: #b7c0ca;         /* 安全庫存線 */
+
+  /* 圖形用：鋼材、黃銅與標示牌 */
+  --ms-steel-light: #d3dae1;
+  --ms-steel: #8290a0;
+  --ms-steel-dark: #6b7a8a;
+  --ms-brass: #dca545;
+  --ms-brass-dark: #b07a27;
+  --ms-tag: #546476;
+  --ms-tag-ink: #f2f4f6;
+
+  --ms-font: 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif;
+}
+
+/* 捲軸跟著主題，不要出現黑色或白色的底 */
+* {
+  scrollbar-color: var(--ms-line) transparent;
+}

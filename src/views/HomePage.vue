@@ -1,258 +1,857 @@
 <template>
-  <div class="mt-3">
-    <div v-if="isLoading">
-      <PageLoader />
-    </div>
+  <!-- 庫存總覽：左邊貨架依客戶分層，點部品後右邊顯示它的料卡 -->
+  <div class="stock">
+    <header class="toolbar">
+      <h1>庫存總覽</h1>
+      <input v-model="keyword" type="search" class="ms-input search" placeholder="找品番或品名" aria-label="找品番或品名">
+      <button type="button" class="ms-button low-toggle" :aria-pressed="onlyLow" @click="onlyLow = !onlyLow">只看不足 {{ lowCount }}</button>
+      <router-link v-if="!status" :to="{ name: 'warehouse-outsourcing-list' }" class="outsourcing-link">外包中 {{ outsourcing.length }} 筆</router-link>
+    </header>
 
-    <div v-if="!isLoading">
-      <form class="d-flex justify-content-center">
-        <div class="form-row">
-          <div class="col-auto">
-            <p class="text-light m-0">品番</p>
-            <input v-model="searchText" list="partnumberList" type="text" class="form-control" name="searchText" id="searchText" placeholder="搜尋番號" value="">
-            <datalist id="partnumberList">
-            </datalist>
-          </div>
-          <div class="col-auto">
-            <p class="text-light m-0">開始</p>
-            <input v-model="startDate" type="date" class="form-control" name="startDate" id="startDate" value="">
-          </div>
-          <div class="col-auto">
-            <p class="text-light m-0">結束</p>
-            <input v-model="endDate" type="date" class="form-control" name="endDate" id="endDate" value="">
-          </div>
-          <div class="col-auto align-self-end">
-            <button class="t-bg-blue-500 t-text-white t-rounded t-h-[38px] t-w-[50px]"  @click="handleSearchPartNumbers">搜尋</button>
-          </div>
-        </div>
-      </form>
+    <p v-if="status" class="ms-empty" role="status">{{ status }}</p>
 
-      <div class="t-mx-2 t-my-4">
-          <Swiper :slides-per-view="'auto'" :space-between="5" :watch-overflow="true">
-            <SwiperSlide class="!t-w-auto">
-              <div class="t-customer-btn" :class="{'t-active': !queryCategoryId || queryCategoryId === ''}" role="button" @click="func_fetchPartNumbers('', e)">
-                全部
+    <div v-else class="layout">
+      <!-- 左：貨架 -->
+      <div class="shelves">
+        <nav v-if="shelves.length > 1" class="jump" aria-label="跳到客戶">
+          <button v-for="shelf in shelves" :key="shelf.id" type="button" @click="jumpTo(shelf.id)">{{ shelf.name }}</button>
+        </nav>
+
+        <div class="shelf-scroll">
+          <section v-for="shelf in shelves" :id="`shelf-${shelf.id}`" :key="shelf.id" class="shelf">
+            <div class="shelf-head">
+              <h2>{{ shelf.name }}</h2>
+              <span class="line-label"><span>安全庫存</span></span>
             </div>
-          </SwiperSlide>
-          <template v-for="customer in customers" :key="customer.id">
-            <SwiperSlide class="!t-w-auto">
-              <div class="t-customer-btn" :class="{'t-active': queryCategoryId === customer.id}" role="button" @click="func_fetchPartNumbers(customer.id)">
-                {{ customer.name }}
-              </div>
-            </SwiperSlide>
-          </template>
-        </Swiper>
-      </div>
-      
-      <section class="d-flex justify-content-around">
-        <div style="flex-basis: 45%;">
-          <PartnumberTable :initialPartNumbers="partNumbers" />
+            <button v-for="row in shelf.rows" :key="row.key" type="button" class="row" :class="{ 'is-sub': row.isSub, 'is-low': isLow(row.part), 'is-selected': selected?.key === row.key }" :aria-pressed="selected?.key === row.key" @click="select(row)">
+              <span class="name">{{ row.part.name }}<small>{{ row.part.commonName }}</small></span>
+              <span class="quantity">{{ format(row.part.quantity) }}</span>
+              <span class="gauge" :class="{ 'is-unset': !row.part.safetyStockQuantity }">
+                <span v-if="row.part.safetyStockQuantity" class="bar" :style="{ width: barWidth(row.part) }"></span>
+              </span>
+              <span class="gap">
+                <template v-if="!row.part.safetyStockQuantity">未設定</template>
+                <template v-else-if="isLow(row.part)">少 {{ format(row.part.safetyStockQuantity - row.part.quantity) }}</template>
+              </span>
+            </button>
+          </section>
+          <p v-if="!shelves.length" class="ms-empty">找不到部品。試試較短的品番，或關閉「只看不足」。</p>
         </div>
+      </div>
 
-        <div class="mb-3" style="flex-basis: 50%;">
-          <div class="d-flex justify-content-between align-items-center mb-2">
-            <div class="btn-group btn-group-toggle" data-toggle="buttons">
-              <label class="btn btn-outline-light" :class="{'active': !showOutsourcingListsTable}">
-                <input @click="() => showOutsourcingListsTable = false" type="radio" name="options" id="option1"> 出入庫紀錄
-              </label>
-              <label class="btn btn-outline-light" :class="{'active': showOutsourcingListsTable}">
-                <input @click="() => showOutsourcingListsTable = true" type="radio" name="options" id="option3"> 外包清單
-              </label>
+      <!-- 右：料卡 -->
+      <aside class="card" :class="{ 'is-open': selected }" aria-label="料卡" @keydown.esc="selected = null">
+        <span class="hole" aria-hidden="true"></span>
+
+        <template v-if="selected">
+          <div class="card-head">
+            <div>
+              <h2>{{ selected.part.name }}</h2>
+              <p>{{ selected.part.commonName }}</p>
+            </div>
+            <button type="button" class="ms-button ms-button--small" @click="selected = null">關閉</button>
+          </div>
+
+          <dl class="figures">
+            <div>
+              <dt>在庫</dt>
+              <dd class="main" :class="{ low: isLow(selected.part) }">{{ format(selected.part.quantity) }}</dd>
             </div>
             <div>
-              <div v-show="!showOutsourcingListsTable">
-                <button v-show="!isShowFastShippingWarehousingFormArea" @click="() => isShowFastShippingWarehousingFormArea = true" class="btn btn-outline-warning mr-2">快速新增</button>
-                <router-link :to="{ name: 'warehouse-ShippingWarehousing' }" class="btn btn-info" role="button">新增出入庫</router-link>
-              </div>
-
-              <div v-show="showOutsourcingListsTable">
-                <button v-show="!isShowFastOutsourcingFormArea" @click="() => isShowFastOutsourcingFormArea  = true" class="btn btn-outline-warning mr-2">快速新增</button>
-                <router-link :to="{ name: 'warehouse-outsourcing-new' }" class="btn btn-primary" role="button">新增外包</router-link>
-              </div>
+              <dt>安全庫存</dt>
+              <dd>{{ selected.part.safetyStockQuantity ? format(selected.part.safetyStockQuantity) : '未設定' }}</dd>
             </div>
+            <div v-if="!selected.isSub">
+              <dt>外包中</dt>
+              <dd>{{ format(outsourcedQuantity(selected.part)) }}</dd>
+            </div>
+          </dl>
+
+          <div class="moves">
+            <button type="button" class="ms-button in" :aria-pressed="move === 'in'" @click="startMove('in')">入庫</button>
+            <button type="button" class="ms-button out" :aria-pressed="move === 'out'" @click="startMove('out')">出庫</button>
+            <router-link v-if="!selected.isSub" :to="{ name: 'warehouse-outsourcing-list', query: { part: selected.part.name } }" class="ms-button">發外包</router-link>
           </div>
-          <WarehousingHistoriesTable @after-click-toggle-fast-form-area="() => isShowFastShippingWarehousingFormArea = false" v-show="!showOutsourcingListsTable" :initial-warehousing-histories="warehousingHistories" :initial-part-numbers="partNumbers" :initial-is-show-fast-shipping-warehousing-form-area="isShowFastShippingWarehousingFormArea" />
-          <OutsourcingListsTable @outsourcing-delete="func_afterOutsourcingDoneToUpdateQuantity" @outsourcing-is-done-to-submit="func_afterOutsourcingDoneToUpdateQuantity" @after-submited-new="func_afterSubmitedNew" @after-click-toggle-fast-form-area="() => isShowFastOutsourcingFormArea = false" v-show="showOutsourcingListsTable" :initial-is-show-fast-outsourcing-form-area="isShowFastOutsourcingFormArea" :initial-part-numbers="partNumbers" />
+
+          <form v-if="move" class="move-form" @submit.prevent="submitMove">
+            <label class="ms-field">
+              <span>日期</span>
+              <input v-model="moveDate" type="date" class="ms-input" required>
+            </label>
+            <label class="ms-field">
+              <span>{{ moveLabel }}數量</span>
+              <input ref="amountInput" v-model.number="amount" type="number" min="1" class="ms-input">
+            </label>
+            <label class="ms-field">
+              <span>備註（可空白）</span>
+              <input v-model="note" type="text" class="ms-input">
+            </label>
+            <p v-if="moveError" class="error" role="alert">{{ moveError }}</p>
+            <button type="submit" class="ms-button ms-button--primary" :disabled="isSaving">{{ isSaving ? '存檔中…' : moveLabel }}</button>
+          </form>
+
+          <div v-else class="period" role="group" aria-label="篩選紀錄日期">
+            <input v-model="fromDate" type="date" class="ms-input" aria-label="紀錄開始日">
+            <span>到</span>
+            <input v-model="toDate" type="date" class="ms-input" aria-label="紀錄結束日">
+          </div>
+        </template>
+
+        <div v-else class="card-head">
+          <div>
+            <h2>最近進出</h2>
+            <p>點左邊的部品，看它的料卡</p>
+          </div>
         </div>
-      </section>
+
+        <div class="card-table">
+          <table v-if="records.length" class="ms-table">
+            <thead>
+              <tr>
+                <th scope="col">日期</th>
+                <th v-if="!selected" scope="col">品番</th>
+                <th scope="col" class="is-number">入庫</th>
+                <th scope="col" class="is-number">出庫</th>
+                <th scope="col" class="is-number">餘存</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="record in records" :key="record.id">
+                <td class="is-nowrap soft">{{ shortDate(record.createdAt) }}</td>
+                <th v-if="!selected" scope="row">{{ record.PartNumber?.name || record.SubPartNumber?.name }}</th>
+                <td class="is-number in">{{ record.quntityOfWarehousing ? format(record.quntityOfWarehousing) : '' }}</td>
+                <td class="is-number out">{{ record.quntityOfShipping ? format(record.quntityOfShipping) : '' }}</td>
+                <td class="is-number">{{ format(record.totalQuntity) }}<small v-if="selected && record.note">{{ record.note }}</small></td>
+              </tr>
+            </tbody>
+          </table>
+          <p v-else class="ms-empty">{{ emptyRecordsText }}</p>
+        </div>
+      </aside>
     </div>
   </div>
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
-import { Swiper, SwiperSlide } from 'swiper/vue'
-import 'swiper/swiper-bundle.css'
-import { ToastBottom } from '../utils/helpers'
+import { computed, nextTick, onMounted, ref } from 'vue'
 import partNumbersAPI from '../apis/part_numbers'
-// import { useRouter } from 'vue-router'
-// 組件引入
-import PartnumberTable from '../components/PartnumberTable.vue'
-import WarehousingHistoriesTable from '../components/WarehousingHistoriesTable.vue'
-import OutsourcingListsTable from '../components/OutsourcingListsTable.vue'
-import PageLoader from '../components/PageLoader.vue'
+import warehouseAPI from '../apis/warehouse'
+import { ToastBottom } from '../utils/helpers'
 
-// const router = useRouter()
-const partNumbers = ref([])
+const FULL_RATIO = 3 // 橫條畫滿代表安全庫存的 3 倍，所以安全線固定在 1/3 的位置
+
+const parts = ref([])
 const customers = ref([])
-const warehousingHistories = ref([])
-const searchText = ref('')
-const startDate = ref('')
-const endDate = ref('')
-const isLoading = ref(true)
-const showOutsourcingListsTable = ref(false)
-const isShowFastShippingWarehousingFormArea = ref(false)
-const isShowFastOutsourcingFormArea = ref(false)
-const queryCategoryId = ref(null)
+const recentRecords = ref([])
+const outsourcing = ref([])
+const status = ref('載入中…')
+const keyword = ref('')
+const onlyLow = ref(false)
 
-const func_fetchPartNumbers = async (_customerId) => {
-  try {
-    if (queryCategoryId.value === _customerId) return
-    queryCategoryId.value = _customerId
-    isLoading.value = true
-    const response = await partNumbersAPI.getPartNumbers({ customerId: _customerId });
-    const { data, status, statusText } = response;
-    const { partNumbers: _partNumbers, customers: _customers, warehousingHistories: _warehousingHistories } = data;
-    if (statusText!== "OK" && status!== 200) {
-      throw new Error();
-    }
-    partNumbers.value = _partNumbers
-    customers.value = _customers
-    warehousingHistories.value = _warehousingHistories
-    searchText.value = ''
-    startDate.value = ''
-    endDate.value = ''
-    isLoading.value = false
-  } catch (error) {
-    ToastBottom.fire({
-      icon: "error",
-      title: "載入錯誤，請稍後再試。"
-    });
-    isLoading.value = false
-  }
+const selected = ref(null)
+const partRecords = ref([])
+const recordsStatus = ref('')
+const fromDate = ref('')
+const toDate = ref('')
+const move = ref('')
+const amount = ref('')
+const note = ref('')
+const moveError = ref('')
+const moveDate = ref('')
+const isSaving = ref(false)
+const amountInput = ref(null)
+
+const format = number => Number(number).toLocaleString('en-US')
+const pad = number => String(number).padStart(2, '0')
+// 轉成日期輸入框用的格式，例如 2026-01-05
+const toDateValue = date => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+// 今年只顯示月/日，其他年份加上年
+const shortDate = value => {
+  const date = new Date(value)
+  const day = `${date.getMonth() + 1}/${date.getDate()}`
+  return date.getFullYear() === new Date().getFullYear() ? day : `${pad(date.getFullYear() % 100)}/${day}`
 }
+const isLow = part => part.quantity < part.safetyStockQuantity
+const barWidth = part => `${Math.min(part.quantity / part.safetyStockQuantity / FULL_RATIO, 1) * 100}%`
+const outsourcedQuantity = part => outsourcing.value
+  .filter(item => item.PartNumber?.id === part.id)
+  .reduce((sum, item) => sum + item.quantity, 0)
 
-//更新partNumbers數量，更新出入庫紀錄
-const func_afterOutsourcingDoneToUpdateQuantity = (_outsourcingData, _warehousingHistory) => {
-  //呼叫更新出入庫紀錄
-  func_warehousingHistoryUpdate(_warehousingHistory)
-  for (let partNumber of partNumbers.value) {
-    if (partNumber.name === _outsourcingData.partNumberName) {
-      partNumber.quantity = partNumber.quantity + Number(_outsourcingData.quantity)
-      return
-    } else {
-      for (let subPartNumber of partNumber.subPartNumbers) {
-        if (subPartNumber.name === _outsourcingData.partNumberName) {
-          subPartNumber.quantity = subPartNumber.quantity + Number(_outsourcingData.quantity)
-          return
-        }
-      }
-    }
-  }
-}
+const lowCount = computed(() => parts.value.flatMap(part => [part, ...part.subPartNumbers]).filter(isLow).length)
 
-// 更新出入庫紀錄
-const func_warehousingHistoryUpdate = (_warehousingHistory) => {
-  if (!_warehousingHistory) return
-  // 更新出入庫版面
-  warehousingHistories.value.unshift({
-    PartNumber: { name: _warehousingHistory.partNumberName },
-    note: _warehousingHistory.note,
-    quntityOfShipping: null,
-    quntityOfWarehousing: _warehousingHistory.quntityOfWarehousing,
-    textCreatedAt: `${new Date(_warehousingHistory.updatedAt).getFullYear()}/${new Date(_warehousingHistory.updatedAt).getMonth() + 1}/${new Date(_warehousingHistory.updatedAt).getDate()}`,
-    totalQuntity: _warehousingHistory.totalQuntity,
-  })
-  warehousingHistories.value.pop()
-}
+const shelves = computed(() => {
+  const text = keyword.value.trim().toLowerCase()
+  const matches = part => (!text || `${part.name} ${part.commonName || ''}`.toLowerCase().includes(text)) && (!onlyLow.value || isLow(part))
 
-const func_afterSubmitedNew = (_partNumber, _warehousingHistory, _actionDate) => {
-  let left = -1, right = partNumbers.value.length
-  while (left + 1!== right) {
-    let mid = Math.floor((left + right) / 2)
-    if (partNumbers.value[mid].name === _partNumber.name) {
-      partNumbers.value[mid].quantity = _partNumber.quantity
-      break
-    } else if (partNumbers.value[mid].name < _partNumber.name) {
-      left = mid
-    } else {
-      right = mid
-    }
-  }
-  // 更新出入庫版面
-  warehousingHistories.value.unshift({
-    PartNumber: { name: _partNumber.name },
-    note: _warehousingHistory.note,
-    quntityOfShipping: _warehousingHistory.quntityOfShipping,
-    quntityOfWarehousing: null,
-    textCreatedAt: `${new Date(_actionDate).getFullYear()}/${new Date(_actionDate).getMonth() + 1}/${new Date(_actionDate).getDate()}`,
-    totalQuntity: _warehousingHistory.totalQuntity,
-  })
-  warehousingHistories.value.pop()
-}
-
-const handleSearchPartNumbers = async () => {
-  try {
-    const _queryContent = {
-      searchText: searchText.value,
-      startDate: startDate.value,
-      endDate: endDate.value,
-    }
-    isLoading.value = true
-    const { data, status, statusText } = await partNumbersAPI.getSearchPartNumbers(_queryContent)
-    if (statusText!== "OK" && status!== 200) { throw new Error() }
-    const { partNumbers: _partNumbers, warehousingHistories: _warehousingHistories } = data;
-    partNumbers.value = _partNumbers
-    warehousingHistories.value = _warehousingHistories
-    isLoading.value = false
-  } catch (error) {
-    ToastBottom.fire({
-      icon: "error",
-      title: "載入錯誤，請稍後再試。"
-    });
-    isLoading.value = false
-  }
-}
-
-onMounted(() => {
-  func_fetchPartNumbers('')
+  return customers.value.map(customer => ({
+    id: customer.id,
+    name: customer.name,
+    rows: parts.value
+      .filter(part => (part.customerId ?? part.CustomerId) === customer.id)
+      .flatMap(part => {
+        const isMatched = matches(part)
+        // 部品符合搜尋時連同子部品一起顯示；只看不足時，子部品只留不足的
+        const subs = part.subPartNumbers.filter(sub => matches(sub) || (isMatched && !onlyLow.value))
+        if (!isMatched && !subs.length) return []
+        return [
+          { key: `part-${part.id}`, part, isSub: false },
+          ...subs.map(sub => ({ key: `sub-${sub.id}`, part: sub, isSub: true }))
+        ]
+      })
+  })).filter(shelf => shelf.rows.length)
 })
 
+const records = computed(() => {
+  if (!selected.value) return recentRecords.value
+  return partRecords.value.filter(record => {
+    const day = toDateValue(new Date(record.createdAt))
+    return (!fromDate.value || day >= fromDate.value) && (!toDate.value || day <= toDate.value)
+  })
+})
+const emptyRecordsText = computed(() => {
+  if (selected.value && recordsStatus.value) return recordsStatus.value
+  return selected.value && partRecords.value.length ? '這段期間沒有進出。' : '還沒有進出紀錄。'
+})
+const moveLabel = computed(() => move.value === 'in' ? '入庫' : '出庫')
+
+const jumpTo = id => {
+  document.getElementById(`shelf-${id}`)?.scrollIntoView({
+    behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
+  })
+}
+
+const select = row => {
+  selected.value = row
+  move.value = ''
+  fromDate.value = ''
+  toDate.value = ''
+  partRecords.value = []
+  recordsStatus.value = '載入中…'
+  loadRecords(row)
+}
+
+const loadRecords = async row => {
+  let found = []
+  let message = ''
+  try {
+    const { data } = await partNumbersAPI.getSearchPartNumbers({ searchText: row.part.name, startDate: '', endDate: '' })
+    found = data.warehousingHistories.filter(record => (row.isSub ? record.SubPartNumber : record.PartNumber)?.name === row.part.name)
+  } catch (error) {
+    message = '無法載入紀錄，請再點一次這個部品。'
+  }
+  if (selected.value?.key !== row.key) return // 等待期間已經點了別的部品
+  partRecords.value = found
+  recordsStatus.value = message
+}
+
+const startMove = async type => {
+  move.value = move.value === type ? '' : type
+  amount.value = ''
+  note.value = ''
+  moveError.value = ''
+  moveDate.value = toDateValue(new Date())
+  await nextTick()
+  amountInput.value?.focus()
+}
+
+// 送出前先檢查，回傳要顯示的錯誤；沒問題就回傳空字串
+const checkMove = (part, quantity, isIn) => {
+  if (!Number.isInteger(quantity) || quantity <= 0) return '請填大於 0 的整數。'
+  if (!isIn) return quantity > part.quantity ? `在庫只有 ${format(part.quantity)}，不夠出 ${format(quantity)}。` : ''
+
+  for (const sub of part.subPartNumbers || []) {
+    const needed = sub.usagePerUnit * quantity
+    if (!(sub.usagePerUnit > 0)) return `子部品 ${sub.name} 還沒設定每單位使用量，請先到「部品」設定。`
+    if (sub.quantity < needed) return `子部品 ${sub.name} 只剩 ${format(sub.quantity)}，做 ${format(quantity)} 個需要 ${format(needed)}。`
+  }
+  return ''
+}
+
+const submitMove = async () => {
+  if (isSaving.value) return
+  const row = selected.value
+  const isIn = move.value === 'in'
+  const label = moveLabel.value
+  const quantity = Number(amount.value)
+
+  moveError.value = checkMove(row.part, quantity, isIn)
+  if (moveError.value) return
+
+  const formData = new FormData()
+  formData.append(isIn ? 'warehousingList' : 'shipmentList', JSON.stringify([{
+    productId: row.part.id,
+    isSubPart: row.isSub,
+    name: row.part.name,
+    date: moveDate.value,
+    quantity,
+    note: note.value
+  }]))
+
+  let message = ''
+  isSaving.value = true
+  try {
+    const { data } = await (isIn ? warehouseAPI.Warehousing : warehouseAPI.Shipping).create(formData)
+    // 後端失敗時 HTTP 狀態一樣是 200，所以一定要看 data.status
+    if (data.status !== 'success') message = data.message || `${label}沒有存檔，請再試一次。`
+  } catch (error) {
+    message = `連線中斷，無法確認有沒有存檔。請先看下方紀錄，沒有這筆再重新${label}。`
+  }
+
+  // 不論成功或失敗都重新讀取，讓畫面跟資料庫一致
+  try {
+    await loadStock()
+  } catch (error) {
+    if (!message) ToastBottom.fire({ icon: 'warning', title: `已${label}，但畫面沒有更新，請重新整理。` })
+  }
+  isSaving.value = false
+
+  const isStillSelected = selected.value?.key === row.key
+  if (isStillSelected) loadRecords(row)
+  if (message) {
+    if (isStillSelected && move.value) moveError.value = message
+    else ToastBottom.fire({ icon: 'error', title: `${row.part.name}：${message}` })
+    return
+  }
+  if (isStillSelected) move.value = ''
+  ToastBottom.fire({ icon: 'success', title: `${row.part.name} 已${label} ${format(quantity)}` })
+}
+
+const loadStock = async () => {
+  const [stock, outsourced] = await Promise.all([partNumbersAPI.getPartNumbers({ customerId: '' }), warehouseAPI.Outsourcinglist.get()])
+  parts.value = stock.data.partNumbers
+  customers.value = stock.data.customers
+  recentRecords.value = stock.data.warehousingHistories
+  outsourcing.value = outsourced.data.outsourcinglists || []
+
+  // 料卡換成最新的數量
+  if (selected.value) {
+    const { isSub, part } = selected.value
+    const list = isSub ? parts.value.flatMap(item => item.subPartNumbers) : parts.value
+    const latest = list.find(item => item.id === part.id)
+    selected.value = latest ? { ...selected.value, part: latest } : null
+  }
+}
+
+onMounted(async () => {
+  try {
+    await loadStock()
+    status.value = ''
+  } catch (error) {
+    status.value = '無法載入庫存。請確認後端有啟動，再重新整理。'
+  }
+})
 </script>
 
 <style scoped>
-.customer-btn-container {
-  margin: 0.5rem 0.5rem;
-  .customer-btn {
-    width: auto !important;
-    padding: 2px;
-    color: #fff;
-    border: 1px solid #fff;
-    border-radius: 3px;
-    &.active {
-      background-color: #007bff;
-      color: #fff;
-    }
+.stock {
+  --row-columns: minmax(120px, 1.1fr) 68px minmax(90px, 1.4fr) 76px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  height: 100vh;
+  height: 100dvh;
+  padding: 24px 24px 0;
+  color: var(--ms-ink);
+  color-scheme: var(--ms-scheme, dark);
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+h1 {
+  margin: 0 12px 0 0;
+  font-size: 26px;
+  font-weight: 600;
+}
+
+.search {
+  width: 220px;
+}
+
+.low-toggle[aria-pressed='true'] {
+  border-color: var(--ms-danger);
+  background: var(--ms-danger-bg);
+  color: var(--ms-danger);
+}
+
+.outsourcing-link {
+  margin-left: auto;
+  color: var(--ms-ink);
+  text-decoration: underline;
+}
+
+.layout {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr) minmax(320px, 420px);
+  gap: 28px;
+  min-height: 0;
+}
+
+/* ---- 貨架 ---- */
+.shelves {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.jump {
+  display: flex;
+  flex: none;
+  gap: 18px;
+  margin-bottom: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.jump button {
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--ms-ink-soft);
+  font-size: 15px;
+  white-space: nowrap;
+}
+
+.jump button:hover {
+  color: var(--ms-ink);
+  text-decoration: underline;
+}
+
+.shelf-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.shelf {
+  padding-bottom: 28px;
+}
+
+/* 層板與掛牌，捲動時停在上方 */
+.shelf-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: var(--row-columns);
+  gap: 0 12px;
+  height: 40px;
+  padding: 0 12px;
+  background: linear-gradient(var(--ms-shelf) 4px, var(--ms-surface) 4px);
+}
+
+.shelf h2 {
+  grid-column: 1 / 3;
+  grid-row: 1;
+  justify-self: start;
+  align-self: start;
+  max-width: 100%;
+  margin: 3px 0 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 4px 12px;
+  border-radius: 4px;
+  background: var(--ms-tag);
+  color: var(--ms-tag-ink);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+/* 標在安全線的正上方 */
+.line-label {
+  position: relative;
+  grid-column: 3;
+  grid-row: 1;
+}
+
+.line-label span {
+  position: absolute;
+  bottom: 2px;
+  left: 33.333%;
+  transform: translateX(-50%);
+  color: var(--ms-ink-soft);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: var(--row-columns);
+  align-items: stretch;
+  gap: 0 12px;
+  width: 100%;
+  margin: 0;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--ms-ink);
+  font-size: 15px;
+  text-align: left;
+}
+
+.row:hover {
+  background: var(--ms-hover);
+}
+
+.row.is-selected {
+  background: var(--ms-panel);
+}
+
+.row > span {
+  align-self: center;
+}
+
+.name {
+  padding: 7px 0;
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.name small {
+  display: block;
+  color: var(--ms-ink-soft);
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.is-sub .name {
+  padding-left: 20px;
+  font-weight: 400;
+}
+
+.quantity,
+.gap {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.quantity {
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.gap {
+  color: var(--ms-ink-soft);
+  font-size: 14px;
+}
+
+.is-low .quantity,
+.is-low .gap {
+  color: var(--ms-danger);
+}
+
+/* 橫條：安全線在每一列的同一位置，上下連成一條直線 */
+.row > .gauge {
+  position: relative;
+  display: flex;
+  align-items: center;
+  align-self: stretch;
+}
+
+.gauge::after {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 33.333%;
+  width: 2px;
+  background: var(--ms-mark);
+  content: '';
+}
+
+.gauge.is-unset::after {
+  background: repeating-linear-gradient(var(--ms-line) 0 4px, transparent 4px 9px);
+}
+
+.bar {
+  height: 14px;
+  border-radius: 0 3px 3px 0;
+  background: var(--ms-steel);
+}
+
+.is-sub .bar {
+  height: 8px;
+}
+
+.is-low .bar {
+  background: var(--ms-danger-bar);
+}
+
+/* ---- 料卡 ---- */
+.card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+  margin-bottom: 24px;
+  padding: 36px 20px 0;
+  border: 0;
+  border-radius: 10px;
+  background: var(--ms-panel);
+}
+
+.hole {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  width: 16px;
+  height: 16px;
+  margin-left: -8px;
+  border-radius: 50%;
+  background: var(--ms-surface);
+}
+
+.card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.card-head h2 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.card-head p {
+  margin: 2px 0 0;
+  color: var(--ms-ink-soft);
+}
+
+.figures {
+  display: flex;
+  align-items: flex-end;
+  gap: 28px;
+  margin: 0;
+}
+
+.figures dt {
+  color: var(--ms-ink-soft);
+  font-size: 14px;
+  font-weight: 400;
+}
+
+.figures dd {
+  margin: 0;
+  font-size: 19px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.3;
+}
+
+.figures .main {
+  font-size: 32px;
+  font-weight: 600;
+  line-height: 1.1;
+}
+
+.figures .low,
+.error {
+  color: var(--ms-danger);
+}
+
+.moves {
+  display: flex;
+  gap: 8px;
+}
+
+.moves .ms-button {
+  flex: 1;
+}
+
+.moves .ms-button:hover {
+  background: var(--ms-surface);
+}
+
+.moves .ms-button[aria-pressed='true'] {
+  border-color: currentColor;
+  background: var(--ms-surface);
+}
+
+.in {
+  color: var(--ms-in);
+}
+
+.out {
+  color: var(--ms-out);
+}
+
+.move-form {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+/* 日期和數量並排，其他各佔一整列 */
+.move-form > :nth-child(n + 3) {
+  grid-column: 1 / -1;
+}
+
+.error {
+  margin: 0;
+}
+
+.period {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ms-ink-soft);
+}
+
+.period .ms-input {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  padding: 0 8px;
+  font-size: 14px;
+}
+
+.card-table {
+  flex: 1;
+  min-height: 0;
+  margin: 0 -20px;
+  padding: 0 8px;
+  overflow-y: auto;
+}
+
+.card-table .ms-table tbody tr:hover > * {
+  background: none;
+}
+
+.card-table .ms-table td,
+.card-table .ms-table th {
+  border-color: var(--ms-divider);
+}
+
+.card-table small {
+  display: block;
+  color: var(--ms-ink-soft);
+  font-size: 13px;
+  white-space: normal;
+}
+
+.soft {
+  color: var(--ms-ink-soft);
+}
+
+.row:focus-visible,
+.jump button:focus-visible {
+  outline: 3px solid var(--ms-focus);
+  outline-offset: -3px;
+}
+
+/* 入庫、出庫後，橫條滑到新的長度，看得出變化 */
+@media (prefers-reduced-motion: no-preference) {
+  .bar {
+    transition: width 0.5s ease, background-color 0.5s;
   }
 }
 
-@media (max-width: 640px) {
-  section {
-    flex-direction: column-reverse;
+@media (max-width: 1240px) {
+  .stock {
+    --row-columns: minmax(104px, 1.1fr) 60px minmax(60px, 1fr) 68px;
   }
 
-  .partnumbers_area,
-  .histories_area {
-    background: #747474;
-    overflow-y: scroll;
+  .layout {
+    grid-template-columns: minmax(0, 1fr) 348px;
+    gap: 20px;
   }
 
-  .histories_area {
-    height: 150px;
+  .card-table .ms-table th,
+  .card-table .ms-table td {
+    padding-right: 5px;
+    padding-left: 5px;
+    font-size: 14px;
   }
 
-  .partnumbers_area {
-    max-height: 550px;
+  .card-table .ms-table tbody th {
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 1000px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr) 270px;
+    gap: 12px;
+  }
+
+  /* 視窗很窄時，寧可讓品番斷行，也不要橫向捲動 */
+  .card-table .ms-table tbody th {
+    white-space: normal;
+  }
+
+  .figures {
+    gap: 16px;
+  }
+}
+
+@media (max-width: 900px) {
+  .stock {
+    --row-columns: minmax(0, 1.5fr) 54px minmax(56px, 1fr) 60px;
+    height: auto;
+    padding: 16px 12px 32px;
+  }
+
+  h1 {
+    flex-basis: 100%;
+  }
+
+  .search {
+    flex: 1;
+    width: auto;
+    min-width: 0;
+  }
+
+  .layout {
+    display: block;
+  }
+
+  .shelf-scroll {
+    overflow: visible;
+  }
+
+  .shelf-head {
+    top: 56px;
+    gap: 0 8px;
+    padding: 0 6px;
+  }
+
+  .shelf {
+    scroll-margin-top: 56px;
+  }
+
+  .is-sub .name {
+    padding-left: 12px;
+  }
+
+  .row {
+    gap: 0 8px;
+    padding: 0 6px;
+  }
+
+  /* 手機：點了部品，料卡從下方蓋上來 */
+  .card {
+    display: none;
+  }
+
+  .card.is-open {
+    position: fixed;
+    inset: 72px 0 0;
+    z-index: 25;
+    display: flex;
+    margin: 0;
+    border-radius: 16px 16px 0 0;
+    box-shadow: 0 0 0 100vh rgb(0 0 0 / 0.55);
   }
 }
 </style>

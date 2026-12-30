@@ -262,21 +262,20 @@ export default {
         if (this.warehousingList.length) {
           const WarehousingFormData = new FormData()
           WarehousingFormData.append('warehousingList', JSON.stringify(this.warehousingList))
-          const { data, statusText } = await warehouseAPI.Warehousing.create(WarehousingFormData)
+          const { data } = await warehouseAPI.Warehousing.create(WarehousingFormData)
           const WarehousingDataStatus = data.status
           const WarehousingDataMessage = data.message
-          console.log(WarehousingDataStatus)
-          if (WarehousingDataStatus !== 'success' && statusText !== 'OK') { throw new Error(WarehousingDataMessage ? WarehousingDataMessage : `入庫時發生錯誤，請稍後在試。`) }
+          if (WarehousingDataStatus !== 'success') { throw new Error(WarehousingDataMessage ? WarehousingDataMessage : `入庫時發生錯誤，請稍後在試。`) }
           this.warehousingList = []
         }
 
         if (this.shipmentList.length) {
           const shippingFormData = new FormData()
           shippingFormData.append('shipmentList', JSON.stringify(this.shipmentList))
-          const { data, statusText } = await warehouseAPI.Shipping.create(shippingFormData)
+          const { data } = await warehouseAPI.Shipping.create(shippingFormData)
           const shippingDataStatus = data.status
           const shippingDataMessage = data.message
-          if (shippingDataStatus !== 'success' && statusText !== 'OK') { throw new Error(shippingDataMessage ? shippingDataMessage : `出貨時發生錯誤，請稍後在試。`) }
+          if (shippingDataStatus !== 'success') { throw new Error(shippingDataMessage ? shippingDataMessage : `出貨時發生錯誤，請稍後在試。`) }
           this.shipmentList = []
         }
 
