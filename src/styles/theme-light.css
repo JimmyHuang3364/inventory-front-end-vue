@@ -1,0 +1,41 @@
+/* 淺色版（灰藍選單＋淺色內容），目前沒有載入。
+   等舊頁面都改用 theme.css 的變數後，在 main.ts 匯入這個檔案，
+   並在 <html> 加上 data-scheme="slate-light" 就會生效。 */
+:root[data-scheme='slate-light'] {
+  --ms-scheme: light;
+  --ms-surface: #e8ebee;
+  --ms-panel: #fafbfc;
+  --ms-field: #ffffff;
+  --ms-line: #7d8791;
+  --ms-ink: #26313c;
+  --ms-ink-soft: #55616d;
+  --ms-nav: #2f3d4c;
+  --ms-hover: #dde2e7;
+  --ms-divider: #d5dbe1;
+  --ms-focus: #a86d12;
+  --ms-danger: #a9301f;
+  --ms-danger-bar: #c9523f;
+  --ms-danger-bg: #f6ddd7;
+  --ms-in: #805300;
+  --ms-out: #2c6a47;
+  --ms-steel: #a0abb6;
+  --ms-tag: #3d4d5e;
+  --ms-tag-ink: #ffffff;
+  --ms-action: #2f3d4c;
+  --ms-action-dark: #26313c;
+  --ms-action-ink: #ffffff;
+  --ms-bar: #b4bdc6;
+  --ms-shelf: #7f8e9d;
+  --ms-mark: #485868;
+}
+
+:root[data-scheme='slate-light'] .side-nav,
+:root[data-scheme='slate-light'] .mobile-bar {
+  --ms-surface: #3a4a5b;
+  --ms-panel: #475a6d;
+  --ms-ink: #eef1f4;
+  --ms-ink-soft: #bfc9d3;
+  --ms-line: #95a3b1;
+  --ms-divider: #4c5d6f;
+  --ms-focus: #f2c66f;
+}

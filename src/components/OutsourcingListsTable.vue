@@ -1,124 +1,78 @@
 <template>
-  <div v-show="!isLoading" class="histories_area">
-    <div class="tip-container t-flex t-items-center t-my-2">
-      <svg width="20px" height="20px" viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" aria-hidden="true" role="img" class="iconify iconify--fxemoji" preserveAspectRatio="xMidYMid meet" fill="#000000"><g id="SVGRepo_bgCarrier" stroke-width="0"></g><g id="SVGRepo_tracerCarrier" stroke-linecap="round" stroke-linejoin="round"></g><g id="SVGRepo_iconCarrier"><path fill="#FFB636" d="M12.51 470.379L234.371 16.008c6.439-13.187 25.17-13.363 31.855-.299l232.51 454.371c6.064 11.849-2.542 25.92-15.853 25.92H28.512c-13.164 0-21.778-13.791-16.002-25.621z"></path><path fill="#2B3B47" d="M284.332 173L272.15 336.498c-.911 12.233-11.567 21.411-23.8 20.499c-11.116-.828-19.706-9.707-20.499-20.499L215.668 173c-1.413-18.961 12.813-35.478 31.774-36.89s35.478 12.813 36.89 31.774c.124 1.662.109 3.5 0 5.116zM250 391.873c-17.432 0-31.564 14.131-31.564 31.564C218.436 440.869 232.568 455 250 455s31.564-14.131 31.564-31.564c0-17.432-14.132-31.563-31.564-31.563z"></path></g></svg>
-      <span class="t-text-red-500 t-ml-2">
-        刪除外包項目後，會畫面處里異常，須 F5 重新整理。 (修復中...)
-      </span>
-    </div>
-    <div v-show="isShowFastOutsourcingFormArea" class="view bg-dark mb-3 px-3">
-      <div class="d-flex justify-content-between align-items-center">
-        <h1 class="text-white">新增</h1>
-        <div>
-          <button @click="handleSubmit" class="btn btn-outline-warning mr-4" :disabled="isProcessing">{{ isProcessing ? '處理中...' : '送出' }}</button>
-          <button @click="toggleShowFastShippingWarehousingFormArea" class="btn btn-outline-danger mr-2">Close</button>
-        </div>
-      </div>
-
-      <div class="form-row">
-        <div class="form-group col-md">
-          <label class="add-form-label" for="inputDate">日期</label>
-          <input v-model="newOutsourcing.actionDate" type="date" class="form-control" id="actionDate">
-        </div>
-        <div class="form-group col-md">
-          <label class="add-form-label" for="inputNmae">品番號</label>
-          <input v-model="newOutsourcing.partNumberName" list="partNumber-list" type="text" class="form-control" id="inputPartnerFactoryName">
-          <datalist id="partNumber-list">
+  <div v-show="!isLoading">
+    <form v-show="isShowFastOutsourcingFormArea" class="ms-quick-form" aria-label="快速新增外包" @submit.prevent="handleSubmit">
+      <div class="ms-quick-form__fields">
+        <label class="ms-field">
+          <span>發包日</span>
+          <input v-model="newOutsourcing.actionDate" type="date" class="ms-input">
+        </label>
+        <label class="ms-field">
+          <span>品番</span>
+          <input v-model="newOutsourcing.partNumberName" list="outsourcing-part-list" type="text" class="ms-input">
+          <datalist id="outsourcing-part-list">
             <option v-for="partNumber of partNumbers" :key="partNumber.id" :value="partNumber.name"></option>
           </datalist>
-        </div>
-      </div>
-
-      <div class="form-row">
-        <div class="form-group col-md">
-          <label class="add-form-label" for="inputNmae">廠商</label>
-          <input v-model="newOutsourcing.partnerFactoryName" list="partnerFactories-list" type="text" class="form-control" id="inputPartnerFactoryName">
-          <datalist id="partnerFactories-list">
+        </label>
+        <label class="ms-field">
+          <span>廠商</span>
+          <input v-model="newOutsourcing.partnerFactoryName" list="outsourcing-factory-list" type="text" class="ms-input">
+          <datalist id="outsourcing-factory-list">
             <option v-for="partnerFactory of partnerFactories" :key="partnerFactory.id" :value="partnerFactory.name"></option>
           </datalist>
-        </div>
-        <div class="form-group col-md">
-          <label class="add-form-label" for="inputNmae">製程</label>
-          <input v-model="newOutsourcing.productionProcessItemName" list="productionProcessItems-list" type="text" class="form-control" id="inputProductionProcessItemName">
-          <datalist id="productionProcessItems-list">
+        </label>
+        <label class="ms-field">
+          <span>製程</span>
+          <input v-model="newOutsourcing.productionProcessItemName" list="outsourcing-process-list" type="text" class="ms-input">
+          <datalist id="outsourcing-process-list">
             <option v-for="productionProcessItem of productionProcessItems" :key="productionProcessItem.id" :value="productionProcessItem.processName"></option>
           </datalist>
-        </div>
+        </label>
+        <label class="ms-field">
+          <span>數量</span>
+          <input v-model="newOutsourcing.quantity" type="number" class="ms-input" min="0">
+        </label>
+        <label class="ms-field">
+          <span>備註（可空白）</span>
+          <input v-model="newOutsourcing.note" type="text" class="ms-input">
+        </label>
       </div>
+      <div class="ms-quick-form__actions">
+        <button type="submit" class="ms-button" :disabled="isProcessing">{{ isProcessing ? '處理中…' : '發包' }}</button>
+        <button type="button" class="ms-button cancel" @click="toggleShowFastShippingWarehousingFormArea">關閉</button>
+      </div>
+    </form>
 
-      <div class="form-row">
-        <div class="form-group col-md">
-          <label class="add-form-label" for="inputQuantity">數量</label>
-          <input v-model="newOutsourcing.quantity" newOutsourcing type="number" class="form-control" id="inputQuantity" min="0">
-        </div>
-      </div>
-      <div class="form-row">
-        <div class="form-group col-md">
-          <label class="add-form-label" for="inputNote">備註</label>
-          <input v-model="newOutsourcing.note" type="text" class="form-control" id="inputNote" placeholder="可空白...">
-        </div>
-      </div>
-    </div>
-
-    <table class="table table-sm table-dark table-striped table-hover">
+    <table v-if="outsourcinglists.length" class="ms-table">
       <thead>
-        <tr class="table-active" style="text-align: center;">
-          <th scope="col">
-            <h4>發包日</h4>
-          </th>
-          <th scope="col">
-            <h4>品番</h4>
-          </th>
-          <th scope="col">
-            <h4>廠商</h4>
-          </th>
-          <th scope="col">
-            <h4>製程</h4>
-          </th>
-          <th scope="col">
-            <h4>數量</h4>
-          </th>
-          <th scope="col">
-            <h4>備註</h4>
-          </th>
-          <th scope="col">
-            <h4>操作</h4>
-          </th>
+        <tr>
+          <th scope="col">發包日</th>
+          <th scope="col">品番</th>
+          <th scope="col">廠商／製程</th>
+          <th scope="col" class="is-number">數量</th>
+          <th scope="col">備註</th>
+          <th scope="col">操作</th>
         </tr>
       </thead>
-
       <tbody>
-
-        <tr v-for="outsourcinglist of outsourcinglists" :key="outsourcinglist.id" style="text-align: center;">
-          <!--日期-->
-          <th scope="row">{{ outsourcinglist.actionDate }}</th>
-          <!--品番-->
-          <td>{{ outsourcinglist.PartNumber.name ? outsourcinglist.PartNumber.name : outsourcinglist.SubPartNumber.name }}</td>
-          <!--廠商-->
-          <td>{{ outsourcinglist.PartnerFactory.name }}</td>
-          <!--製程-->
-          <td>{{ outsourcinglist.ProductionProcessItem.processName }}</td>
-          <!--數量-->
-          <td>{{ outsourcinglist.quantity }}</td>
-          <!--備註-->
-          <td>{{ outsourcinglist.note }}</td>
-
+        <tr v-for="outsourcinglist of outsourcinglists" :key="outsourcinglist.id">
+          <td class="is-nowrap soft">{{ outsourcinglist.actionDate }}</td>
+          <th scope="row">{{ outsourcinglist.PartNumber?.name || outsourcinglist.SubPartNumber?.name }}</th>
           <td>
-            <div class="d-flex justify-content-around">
-              <button @click.stop.prevent="theOutsourcingIsDoneToSubmit(outsourcinglist.id, { partNumberId: outsourcinglist.PartNumber.id, quantity: outsourcinglist.quantity })" class="btn btn-outline-success btn-sm">
-                Done
-              </button>
-
-              <button @click.stop.prevent="deleteOutsourcing(outsourcinglist.id, { partNumberId: outsourcinglist.PartNumber.id, quantity: outsourcinglist.quantity })" class="btn btn-outline-danger btn-sm ml-3">
-                Delete
-              </button>
+            {{ outsourcinglist.PartnerFactory?.name }}
+            <div class="soft">{{ outsourcinglist.ProductionProcessItem?.processName }}</div>
+          </td>
+          <td class="is-number">{{ formatNumber(outsourcinglist.quantity) }}</td>
+          <td class="soft">{{ outsourcinglist.note }}</td>
+          <td>
+            <div class="row-actions">
+              <button type="button" class="ms-button ms-button--small" @click="theOutsourcingIsDoneToSubmit(outsourcinglist.id, { partNumberId: outsourcinglist.PartNumber?.id, quantity: outsourcinglist.quantity })">回廠</button>
+              <button type="button" class="ms-button ms-button--small ms-button--danger" @click="deleteOutsourcing(outsourcinglist.id, { partNumberName: outsourcinglist.PartNumber?.name, quantity: outsourcinglist.quantity })">刪除</button>
             </div>
           </td>
         </tr>
-
       </tbody>
-
     </table>
+    <p v-else class="ms-empty">目前沒有外包中的項目。</p>
   </div>
 </template>
 
@@ -137,9 +91,14 @@ export default {
     },
     initialPartNumbers: {
       type: Array
+    },
+    initialPartNumberName: { // 從料卡按「發外包」過來時，先填好品番
+      type: String,
+      default: ''
     }
   },
   created() {
+    this.newOutsourcing.partNumberName = this.initialPartNumberName
     this.fetchPartNumbers(this.initialPartNumbers)
     this.fetchOutsourcingLists()
     this.fetchPartnerFactories()
@@ -172,6 +131,9 @@ export default {
     }
   },
   methods: {
+    formatNumber(number) {
+      return Number(number).toLocaleString('en-US')
+    },
     async fetchOutsourcingLists() {
       try {
         const response = await warehouseAPI.Outsourcinglist.get()
@@ -405,6 +367,14 @@ export default {
         formData.append('partNumberId', JSON.stringify(outsourcingData.partNumberId))
         formData.append('quantity', JSON.stringify(outsourcingData.quantity))
         formData.append('isSub', JSON.stringify(outsourcingData.isSub))
+        // 後端會先加庫存、才檢查這筆外包還在不在，所以送出前先確認，避免重複加庫存
+        const latest = await warehouseAPI.Outsourcinglist.get()
+        if (latest.data.status !== 'success') { throw new Error('連線失敗，還沒有存檔，請再試一次。') }
+        if (!latest.data.outsourcinglists.some(item => item.id === outsourcinglistId)) {
+          this.outsourcinglists = this.outsourcinglists.filter(item => item.id !== outsourcinglistId)
+          ToastBottom.fire({ icon: 'warning', title: '這筆外包已經回廠或刪除，沒有重複加庫存。請重新整理看最新庫存。' })
+          return
+        }
         const { data, status, statusText } = await warehouseAPI.Outsourcinglist.done(outsourcinglistId, formData)
         if (statusText !== "OK" && status !== 200) { throw new Error() }
         if (data.status !== 'success') { throw new Error(data.message) }
@@ -425,12 +395,10 @@ export default {
     },
     fetchPartNumbers(newValue) {
       this.partNumbers = newValue
-      for (let partNumber of newValue) {
-        if (partNumber.SubPartNumbers.length) {
-          this.subPartNumbers.push(...partNumber.SubPartNumbers)
-        }
-      }
-
+      // 回廠時用二分搜尋找子部品，所以一定要照品番排序
+      this.subPartNumbers = newValue
+        .flatMap(partNumber => partNumber.SubPartNumbers || [])
+        .sort((a, b) => (a.name < b.name ? -1 : 1))
     },
     fetchIsShowFastOutsourcingFormArea(newValue) {
       this.isShowFastOutsourcingFormArea = newValue
@@ -462,13 +430,16 @@ export default {
 </script>
 
 <style scoped>
-.view {
-  /* margin: 50px 100px 0px; */
-  border: 5px solid rgb(97, 134, 190);
-  border-radius: 5px;
+.soft {
+  color: var(--ms-ink-soft);
 }
 
-.add-form-label {
-  color: aliceblue;
+.row-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.cancel {
+  margin-left: auto;
 }
 </style>
